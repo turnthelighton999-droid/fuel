@@ -1,39 +1,54 @@
-# Push a tag like v1.2.0 (matching package.json's version) and this builds the
-# Windows installer and publishes it as a GitHub release. Installed copies of
+# When package.json's version goes up on main (or when run by hand), this builds
+# the Windows installer and publishes it as a GitHub release. Installed copies of
 # Fuel see it on their next start-up, or via Settings > Check for updates.
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json']
+  workflow_dispatch:
 permissions:
   contents: write
+concurrency: release
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install NSIS if missing
-        shell: pwsh
-        run: if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
-      - run: npm ci
-      - name: Check version matches tag
-        shell: bash
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - name: Release notes
-        shell: bash
-        run: |
-          NOTES_FILE="release-notes/${GITHUB_REF_NAME}.md"
-          if [ -f "$NOTES_FILE" ]; then { echo 'RELEASE_NOTES<<EOF'; cat "$NOTES_FILE"; echo; echo 'EOF'; } >> "$GITHUB_ENV"; fi
-      - name: Build installer
-        run: node scripts/build-installer.mjs
-      - name: Publish release
+      - name: Read version
+        id: v
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER="${GITHUB_REF_NAME}"
-          gh release create "$VER" "release/Fuel-Setup-${VER#v}.exe" release/latest.json --title "Fuel ${VER#v}" --notes "${RELEASE_NOTES:-Fuel ${VER#v}}"
+          VER="v$(node -p "require('./package.json').version")"
+          echo "tag=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "$VER" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; echo "$VER is already released"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        if: steps.v.outputs.exists == 'false'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install NSIS if missing
+        if: steps.v.outputs.exists == 'false'
+        shell: pwsh
+        run: if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - if: steps.v.outputs.exists == 'false'
+        run: npm ci
+      - name: Release notes
+        if: steps.v.outputs.exists == 'false'
+        shell: bash
+        run: |
+          NOTES_FILE="release-notes/${{ steps.v.outputs.tag }}.md"
+          if [ -f "$NOTES_FILE" ]; then { echo 'RELEASE_NOTES<<EOF'; cat "$NOTES_FILE"; echo; echo 'EOF'; } >> "$GITHUB_ENV"; fi
+      - name: Build installer
+        if: steps.v.outputs.exists == 'false'
+        run: node scripts/build-installer.mjs
+      - name: Publish release
+        if: steps.v.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.v.outputs.tag }}"
+          gh release create "$TAG" "release/Fuel-Setup-${TAG#v}.exe" release/latest.json --target "$GITHUB_SHA" --title "Fuel ${TAG#v}" --notes "${RELEASE_NOTES:-Fuel ${TAG#v}}"
