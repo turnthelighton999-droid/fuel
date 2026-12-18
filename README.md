@@ -1,22 +1,23 @@
 # Fuel — diet, calorie and workout tracker
 
-Desktop app for Windows built with Electron + React + TypeScript.
+Runs as a **web app** (iPhone, Android, PC — install from the browser) and as a Windows desktop app.
 
-## Run from source
-1. Install Node.js 20+ from nodejs.org
-2. `npm install`
-3. `npm start` — builds and opens the app
+## Web / iPhone app
+Hosted on GitHub Pages: https://turnthelighton999-droid.github.io/fuel/
+- iPhone: open in Safari → Share → **Add to Home Screen**
+- PC: open in Edge or Chrome → **Install** icon in the address bar
+Every push to `main` rebuilds and publishes it (`.github/workflows/pages.yml`); installed copies update on next open.
 
-## Build the Windows installer (on Windows)
-`npm run dist:win` → `release/Fuel Setup 1.0.0.exe`
+## Sync
+Supabase (free tier). Each item is a row in `fuel_records`, synced record by record with newest-edit-wins.
+Project URL and publishable key live in `src/config.ts`; row-level security keeps each account's data private.
 
-## Where your data lives
-`%APPDATA%\Fuel\data\fuel-data.json`, with daily backups (last 30 days) in `%APPDATA%\Fuel\data\backups`.
-Uninstalling the app keeps your data.
+## Develop
+- `npm install`
+- Web: `FUEL_WEB=1 npx vite` — Desktop: `npm start`
+- Sync tests: see `test/sync/`
 
-## Structure
-- `electron/` — window, safe file saving (atomic writes, backups), export/import dialogs
-- `src/screens/` — Today, Food log, Workouts, Progress, Settings
-- `src/foods.ts` — built-in food list (typical values per 100 g)
-- `src/off.ts` — Open Food Facts search and barcode lookup
-- `src/exercises.ts` — exercise library and starter routines
+## Windows desktop app
+Bump `version` in `package.json` on `main` and `.github/workflows/release.yml` builds the installer and publishes a release.
+
+Packaged-food data © Open Food Facts contributors (ODbL).

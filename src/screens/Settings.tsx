@@ -4,6 +4,8 @@ import { Icon, Modal, WeightField } from '../components';
 import type { Reminder, Settings as S } from '../types';
 import { csvEscape, fmtWeight, n0, num, todayStr, uid } from '../utils';
 import { UpdatePanel } from '../updates';
+import { pickBackupText, isDesktop } from '../platform';
+import { SyncPanel } from '../sync';
 
 export function macrosFor(kcal: number, weightKg: number) {
   const p = Math.round(Math.min(2.0 * weightKg, (kcal * 0.35) / 4));
@@ -97,7 +99,7 @@ export default function Settings() {
     if (window.fuel) { if (await window.fuel.exportFile(text, name, 'csv')) toast('Exported'); } else download(text, name);
   }
   async function importJson() {
-    const text = window.fuel ? await window.fuel.importFile() : null;
+    const text = await pickBackupText();
     if (!text) return;
     try {
       const parsed = JSON.parse(text);
@@ -117,17 +119,18 @@ export default function Settings() {
   return (
     <div className="page">
       <header className="head"><div><div className="lbl">Settings</div><h1>Goals and preferences</h1></div></header>
+      {!isDesktop() && <SyncPanel />}
       <section className="row">
         <div className="col" style={{ flex: '3 1 480px', gap: 20 }}>
           <Section title="Daily targets" aside={<button className="btn" onClick={() => setCalc(true)}>Work it out for me</button>}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, alignItems: 'end' }}>
               {numField('calorieGoal', 'Calories', 'kcal')}{numField('proteinG', 'Protein', 'g')}{numField('carbsG', 'Carbs', 'g')}{numField('fatG', 'Fat', 'g')}
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <span className="muted" style={{ fontSize: 13 }}>Your macros add up to {n0(macroKcal)} kcal{Math.abs(macroKcal - s.calorieGoal) > 100 ? ` — ${n0(Math.abs(macroKcal - s.calorieGoal))} ${macroKcal > s.calorieGoal ? 'over' : 'under'} your calorie target` : ''}.</span>
               <button className="btn ghost" style={{ height: 32 }} onClick={() => { setS(macrosFor(s.calorieGoal, latestWeight)); toast('Macros balanced to your calorie target'); }}>Balance macros to calories</button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, alignItems: 'end' }}>
               {numField('fibreG', 'Fibre, at least', 'g')}{numField('sugarG', 'Sugar, under', 'g')}{numField('saltG', 'Salt, under', 'g')}{numField('waterGoalMl', 'Water', 'ml')}
             </div>
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -144,12 +147,12 @@ export default function Settings() {
               <div><div className="lbl" style={{ marginBottom: 6 }}>Lifting</div><div className="seg">{(['kg', 'lb'] as const).map(u => <button key={u} className={s.liftUnit === u ? 'on' : ''} onClick={() => setS({ liftUnit: u })}>{u}</button>)}</div></div>
               <div><div className="lbl" style={{ marginBottom: 6 }}>Appearance</div><div className="seg">{(['light', 'dark', 'system'] as const).map(t => <button key={t} className={s.theme === t ? 'on' : ''} onClick={() => setS({ theme: t })}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div></div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, alignItems: 'end' }}>
               {numField('workoutsPerWeek', 'Workouts per week')}{numField('restSeconds', 'Rest timer', 'seconds')}{numField('barKg', 'Barbell weight', 'kg')}
             </div>
           </Section>
 
-          <Section title="Reminders" aside={desktop ? <button className="btn ghost" style={{ height: 32 }} onClick={() => window.fuel?.testNotification?.('This is what a Fuel reminder looks like.')}>Send a test</button> : undefined}>
+          {isDesktop() && <Section title="Reminders" aside={desktop ? <button className="btn ghost" style={{ height: 32 }} onClick={() => window.fuel?.testNotification?.('This is what a Fuel reminder looks like.')}>Send a test</button> : undefined}>
             <div className="muted" style={{ fontSize: 13, marginTop: -6 }}>Windows notifications. They work while Fuel is open or sitting in the tray.</div>
             {s.reminders.map(r => (
               <div key={r.id} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -159,30 +162,31 @@ export default function Settings() {
                 <button className="icon-btn plain" aria-label="Delete reminder" onClick={() => update(d => { d.settings.reminders = d.settings.reminders.filter(x => x.id !== r.id); })}><Icon name="trash" size={16} /></button>
               </div>))}
             <div><button className="btn" onClick={() => update(d => { d.settings.reminders.push({ id: 'r-' + uid(), time: '18:00', label: 'Time to train', on: true, screen: 'workouts' }); })}><Icon name="plus" size={14} />Add reminder</button></div>
-          </Section>
+          </Section>}
         </div>
 
         <div className="col" style={{ flex: '2 1 320px', gap: 20 }}>
-          <UpdatePanel />
-          <Section title="Running in the background">
+          {isDesktop() && <SyncPanel />}
+          {isDesktop() ? <UpdatePanel /> : null}
+          {isDesktop() && <Section title="Running in the background">
             <Toggle checked={s.tray} onChange={v => setS({ tray: v })} title="Keep Fuel in the system tray" sub="Closing the window tucks Fuel by the clock, so reminders still arrive. Right-click the tray icon to quick-add water or quit." />
             <Toggle checked={s.openAtLogin} onChange={v => setS({ openAtLogin: v })} title="Start Fuel when Windows starts" sub="Opens quietly in the tray." />
-          </Section>
+          </Section>}
           <Section title="Your data">
-            <div className="muted" style={{ fontSize: 13, marginTop: -6 }}>Everything stays on this computer. Fuel saves as you go and keeps 30 days of daily backups.</div>
-            <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="muted" style={{ fontSize: 13, marginTop: -6 }}>{isDesktop() ? 'Fuel saves as you go and keeps 30 days of daily backups on this computer.' : 'Fuel saves on this device as you go. Turn on sync to keep a copy in your account too.'}</div>
+            {isDesktop() && <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ fontWeight: 600 }}>Extra backup to OneDrive or another folder</div>
               <div className="muted" style={{ fontSize: 13, wordBreak: 'break-all' }}>{s.backupFolder ? s.backupFolder : 'Off — if this computer dies, local backups go with it.'}</div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn" disabled={!desktop} onClick={chooseBackupFolder}><Icon name="folder" size={16} />{s.backupFolder ? 'Change folder' : info?.oneDrive ? 'Back up to OneDrive…' : 'Choose folder…'}</button>
                 {s.backupFolder && <><button className="btn" onClick={async () => { if (await window.fuel?.backupNow?.()) toast('Backed up'); }}>Back up now</button><button className="btn ghost" onClick={() => setS({ backupFolder: null })}>Turn off</button></>}
               </div>
-            </div>
+            </div>}
             <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={exportJson}><Icon name="download" size={16} />Export full backup (.json)</button>
             <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => exportCsv('food')}><Icon name="download" size={16} />Export food log (.csv for Excel)</button>
             <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => exportCsv('workouts')}><Icon name="download" size={16} />Export workouts (.csv for Excel)</button>
-            <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={importJson} disabled={!window.fuel}><Icon name="upload" size={16} />Restore from a backup…</button>
-            <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => window.fuel?.openFolder()} disabled={!window.fuel}><Icon name="folder" size={16} />Open data folder</button>
+            <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={importJson}><Icon name="upload" size={16} />Restore from a backup…</button>
+            {isDesktop() && <button className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => window.fuel?.openFolder()}><Icon name="folder" size={16} />Open data folder</button>}
             <div className="muted" style={{ fontSize: 12 }}>{data.entries.length} food entries · {data.workouts.length} workouts · {data.weights.length} weigh-ins{s.goalWeightKg ? ` · goal ${fmtWeight(s.goalWeightKg, s.weightUnit)}` : ''}. Packaged-food data © Open Food Facts contributors (ODbL).</div>
           </Section>
         </div>

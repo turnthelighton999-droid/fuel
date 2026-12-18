@@ -9,11 +9,13 @@ import Settings, { GoalCalculator, macrosFor } from './screens/Settings';
 import type { Meal } from './types';
 import { addDays, n0, todayStr, weekStart } from './utils';
 import { UpdateBanner, checkForUpdates } from './updates';
+import { useSyncStatus, syncLabel, SyncPanel } from './sync';
+import { isDesktop } from './platform';
 import WeeklyCheckIn from './screens/CheckIn';
 import { lastWeekStart } from './insights';
 
 export type Screen = 'today' | 'food' | 'workouts' | 'progress' | 'settings';
-const NAV: [Screen, string, string][] = [['today', 'Today', 'today'], ['food', 'Food log', 'food'], ['workouts', 'Workouts', 'workout'], ['progress', 'Progress', 'progress'], ['settings', 'Settings', 'settings']];
+const NAV: [Screen, string, string][] = [['today', 'Today', 'today'], ['food', 'Food', 'food'], ['workouts', 'Workouts', 'workout'], ['progress', 'Progress', 'progress'], ['settings', 'Settings', 'settings']];
 
 export default function App() {
   const [toast, setToast] = useState<{ msg: string; undo?: () => void; id: number } | null>(null);
@@ -32,6 +34,8 @@ function Shell() {
   const [screen, setScreen] = useState<Screen>('today');
   const [meal, setMeal] = useState<Meal | undefined>();
   const [navKey, setNavKey] = useState(0);
+  const sync = useSyncStatus();
+  const [onboardSignIn, setOnboardSignIn] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
   const go = useCallback((s: Screen, opts?: { meal?: string }) => { setScreen(s); setMeal(opts?.meal as Meal | undefined); setNavKey(k => k + 1); mainRef.current?.scrollTo(0, 0); }, []);
 
@@ -61,7 +65,7 @@ function Shell() {
     return () => { offNav?.(); offWater?.(); };
   }, [go]);
   // Check for a new version shortly after start-up.
-  useEffect(() => { const t = setTimeout(() => checkForUpdates(true), 4000); return () => clearTimeout(t); }, []);
+  useEffect(() => { if (!isDesktop()) return; const t = setTimeout(() => checkForUpdates(true), 4000); return () => clearTimeout(t); }, []);
 
   // Weekly check-in: offered once per week, if there was anything logged last week.
   const thisWeek = weekStart(todayStr());
@@ -87,7 +91,8 @@ function Shell() {
             <Icon name={icon} /><span className="txt">{label}</span>{k === 'workouts' && data.active ? <span style={{ width: 8, height: 8, borderRadius: 4, background: 'var(--blue)', marginLeft: 'auto' }} aria-label="Workout in progress" /> : <kbd>Ctrl {i + 1}</kbd>}
           </button>
         ))}
-        <div className="streak card" style={{ marginTop: 'auto', padding: '14px 12px', borderRadius: 12 }}>
+        {sync.email && <div className="sync-dot" style={{ marginTop: 'auto' }} title={sync.email}><i style={{ background: sync.phase === 'error' ? 'var(--red)' : sync.phase === 'offline' ? 'var(--orange)' : 'var(--green)' }} />{syncLabel(sync)}</div>}
+        <div className="streak card" style={{ marginTop: sync.email ? 4 : 'auto', padding: '14px 12px', borderRadius: 12 }}>
           <div className="lbl">Streak</div>
           <div className="num" style={{ fontSize: 22, marginTop: 4 }}>{streak} {streak === 1 ? 'day' : 'days'}</div>
           <div className="muted" style={{ fontSize: 12 }}>{streak ? 'of logging in a row' : 'Log food today to start one'}</div>
@@ -106,6 +111,12 @@ function Shell() {
       {showCheckIn && <WeeklyCheckIn ws={lw} onClose={() => update(d => { d.settings.lastCheckInWeek = thisWeek; })} />}
       {!data.settings.onboarded && (
         <Modal title="Welcome to Fuel" width={660} onClose={() => update(d => { d.settings.onboarded = true; })}>
+          {sync.configured && (onboardSignIn || sync.email
+            ? <>{sync.email ? <div style={{ padding: 12, borderRadius: 12, background: 'var(--greenSoft)', color: 'var(--greenInk)' }}>Signed in — your data is syncing. You can close this.</div> : null}
+                <SyncPanel />
+                <button className="btn primary" onClick={() => sync.email ? update(d => { d.settings.onboarded = true; }) : setOnboardSignIn(false)}>{sync.email ? 'Done' : 'Back'}</button></>
+            : <button className="btn" onClick={() => setOnboardSignIn(true)}>Already use Fuel on another device? Sign in to sync</button>)}
+          {!(onboardSignIn || sync.email) && <>
           <div className="muted">Let's set a daily calorie target. Fill in a few details and Fuel will suggest one — you can change it any time in Settings.</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span className="lbl">Units</span>
             <div className="seg">{(['kg', 'st', 'lb'] as const).map(u => <button key={u} className={data.settings.weightUnit === u ? 'on' : ''} onClick={() => update(d => { d.settings.weightUnit = u; d.settings.liftUnit = u === 'kg' ? 'kg' : d.settings.liftUnit; })}>{u === 'st' ? 'Stone' : u}</button>)}</div></div>
@@ -114,6 +125,7 @@ function Shell() {
             toast(`You're set: ${n0(kcal)} kcal a day`);
           }} />
           <button className="btn ghost" onClick={() => update(d => { d.settings.onboarded = true; })}>Skip for now — use 2,200 kcal</button>
+          </>}
         </Modal>
       )}
     </div>

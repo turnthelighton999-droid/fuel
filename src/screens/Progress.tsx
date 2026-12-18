@@ -6,6 +6,12 @@ import WeeklyCheckIn, { suggestedTarget } from './CheckIn';
 import { macrosFor } from './Settings';
 import { addDays, e1Show, epley1RM, fmtShort, fmtWeight, liftShow, n0, n1, num, setKg, todayStr, weightIn, uid } from '../utils';
 import type { Measurement } from '../types';
+import { addPhotos, deletePhoto, usePhotoUrl } from '../platform';
+
+function PhotoImg({ file, alt = '', style }: { file: string; alt?: string; style: React.CSSProperties }) {
+  const url = usePhotoUrl(file);
+  return url ? <img src={url} alt={alt} style={style} /> : <div style={{ ...style, background: 'var(--track)' }} />;
+}
 
 const MEAS: [keyof Omit<Measurement, 'date'>, string][] = [['waist', 'Waist'], ['chest', 'Chest'], ['hips', 'Hips'], ['arm', 'Arm'], ['thigh', 'Thigh'], ['neck', 'Neck']];
 
@@ -188,9 +194,8 @@ function Photos() {
   const [view, setView] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const photos = [...data.photos].sort((a, b) => b.date.localeCompare(a.date));
-  const can = !!window.fuel?.addPhotos;
   async function add() {
-    const added = await window.fuel!.addPhotos!();
+    const added = await addPhotos();
     if (!added?.length) return;
     update(d => { for (const a of added) d.photos.push({ id: uid(), date: a.date || todayStr(), file: a.file }); });
     toast(`Added ${added.length} photo${added.length === 1 ? '' : 's'}`);
@@ -202,21 +207,21 @@ function Photos() {
         <h2>Progress photos</h2>
         <div style={{ display: 'flex', gap: 8 }}>
           {photos.length > 1 && <button className="btn" onClick={() => setCompare(true)}>Compare</button>}
-          <button className="btn" disabled={!can} onClick={add}><Icon name="plus" size={14} />Add</button>
+          <button className="btn" onClick={add}><Icon name="plus" size={14} />Add</button>
         </div>
       </div>
-      {photos.length === 0 ? <div className="empty">Photos stay private on this computer. Same spot, same lighting, every few weeks works best.</div> :
+      {photos.length === 0 ? <div className="empty">Photos stay private on this device and aren't synced. Same spot, same lighting, every few weeks works best.</div> :
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(96px,1fr))', gap: 8 }}>
           {photos.slice(0, 12).map(p => <button key={p.id} onClick={() => setView(p.id)} style={{ border: 0, padding: 0, background: 'none', position: 'relative' }} aria-label={`Photo from ${fmtShort(p.date)}`}>
-            <img src={`fuelphoto://p/${p.file}`} alt="" style={{ width: '100%', aspectRatio: '3 / 4', objectFit: 'cover', borderRadius: 10, display: 'block' }} />
+            <PhotoImg file={p.file} style={{ width: '100%', aspectRatio: '3 / 4', objectFit: 'cover', borderRadius: 10, display: 'block' }} />
             <span style={{ position: 'absolute', left: 6, bottom: 6, fontSize: 11, fontWeight: 600, color: '#fff', background: 'rgba(0,0,0,.55)', borderRadius: 6, padding: '1px 6px' }}>{fmtShort(p.date)}</span>
           </button>)}
         </div>}
       {shown && <Modal title={`Photo · ${fmtShort(shown.date)}`} onClose={() => setView(null)} width={720}>
-        <img src={`fuelphoto://p/${shown.file}`} alt={`Progress photo from ${fmtShort(shown.date)}`} style={{ width: '100%', maxHeight: '65vh', objectFit: 'contain', borderRadius: 12, background: 'var(--bg)' }} />
+        <PhotoImg file={shown.file} alt={`Progress photo from ${fmtShort(shown.date)}`} style={{ width: '100%', maxHeight: '65vh', objectFit: 'contain', borderRadius: 12, background: 'var(--bg)' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-end' }}>
           <label className="field">Date<input type="date" className="input" value={shown.date} max={todayStr()} onChange={e => e.target.value && update(d => { const p = d.photos.find(x => x.id === shown.id); if (p) p.date = e.target.value; })} /></label>
-          <button className="btn danger" onClick={() => { if (!confirm('Delete this photo? It will be removed from this computer.')) return; window.fuel?.deletePhoto?.(shown.file); update(d => { d.photos = d.photos.filter(x => x.id !== shown.id); }); setView(null); }}><Icon name="trash" size={16} />Delete</button>
+          <button className="btn danger" onClick={() => { if (!confirm('Delete this photo? It will be removed from this computer.')) return; deletePhoto(shown.file); update(d => { d.photos = d.photos.filter(x => x.id !== shown.id); }); setView(null); }}><Icon name="trash" size={16} />Delete</button>
         </div>
       </Modal>}
       {compare && <CompareModal onClose={() => setCompare(false)} />}
@@ -238,7 +243,7 @@ function CompareModal({ onClose }: { onClose: () => void }) {
         {[[pa, a, setA], [pb, b, setB]].map(([p, id, set], i) => (
           <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {pick(id as string, set as (v: string) => void)}
-            {p && <img src={`fuelphoto://p/${(p as any).file}`} alt="" style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 12, background: 'var(--bg)' }} />}
+            {p && <PhotoImg file={(p as any).file} style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 12, background: 'var(--bg)' }} />}
           </div>))}
       </div>
     </Modal>

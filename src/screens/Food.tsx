@@ -127,7 +127,7 @@ export default function FoodScreen({ initialMeal }: { initialMeal?: Meal }) {
               {([['all', 'All foods'], ['recent', 'Recent'], ['mine', 'My foods'], ['meals', 'Saved meals']] as [Tab, string][]).map(([k, l]) =>
                 <button key={k} className={'chip' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="btn" style={{ height: 34 }} onClick={() => setModal('quick')}>Quick calories</button>
               <button className="btn" style={{ height: 34 }} onClick={() => setModal('custom')}><Icon name="plus" size={14} />New food</button>
               <button className="btn" style={{ height: 34 }} onClick={() => { setRecipeFood(null); setModal('recipe'); }}><Icon name="plus" size={14} />New recipe</button>
@@ -148,7 +148,7 @@ export default function FoodScreen({ initialMeal }: { initialMeal?: Meal }) {
               <div className="empty">{tab === 'recent' ? 'Foods you log will show up here.' : tab === 'mine' ? 'Foods you create will show up here.' :
                 onlineState === 'loading' ? 'Searching online…' : onlineState === 'error' ? 'No matches here, and the online database could not be reached. Check your connection, or create the food yourself.' : 'No matches. Try another word, or create the food yourself.'}</div>
             ) : (
-              <div className="list" style={{ maxHeight: 520, overflow: 'auto' }}>
+              <div className="list scroll-list" style={{ maxHeight: 520, overflow: 'auto' }}>
                 {results.map(f => {
                   const s = f.servings[0]; const k = s ? f.per100.kcal * s.grams / 100 : f.per100.kcal;
                   return (
@@ -159,7 +159,7 @@ export default function FoodScreen({ initialMeal }: { initialMeal?: Meal }) {
                           {f.source === 'custom' && <span className="badge">{f.recipe ? 'recipe' : 'mine'}</span>}</div>
                         <div className="muted ellip" style={{ fontSize: 13 }}>{[f.brand, s ? s.label : `100 ${f.unit ?? 'g'}`].filter(Boolean).join(' · ')}</div>
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--ink2)', whiteSpace: 'nowrap' }}>P {n0(f.per100.p * (s?.grams ?? 100) / 100)} · C {n0(f.per100.c * (s?.grams ?? 100) / 100)} · F {n0(f.per100.f * (s?.grams ?? 100) / 100)}</div>
+                      <div className="hide-sm" style={{ fontSize: 12, color: 'var(--ink2)', whiteSpace: 'nowrap' }}>P {n0(f.per100.p * (s?.grams ?? 100) / 100)} · C {n0(f.per100.c * (s?.grams ?? 100) / 100)} · F {n0(f.per100.f * (s?.grams ?? 100) / 100)}</div>
                       <div className="num" style={{ fontSize: 16, width: 56, textAlign: 'right' }}>{n0(k)}</div>
                       <button className="icon-btn" aria-label={`Quick add ${f.name}`} title="Add one serving" onClick={e => { e.stopPropagation(); quickAdd(f); }}><Icon name="plus" size={16} sw={2.4} /></button>
                     </div>

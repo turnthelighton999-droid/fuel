@@ -263,7 +263,7 @@ function Session() {
                 </div>
               ) : <>
                 <div className="setgrid" style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink3)', textTransform: 'uppercase', letterSpacing: '.05em', paddingBottom: 6 }}>
-                  <span>Set</span><span>Previous</span><span>{unit}</span><span>Reps</span><span /><span />
+                  <span>Set</span><span>Last</span><span>{unit}</span><span>Reps</span><span /><span />
                 </div>
                 {e.sets.map((s, si) => (
                   <div key={si} className={'setgrid' + (s.done ? ' done' : '')} style={{ padding: '4px 0' }}>

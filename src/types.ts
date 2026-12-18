@@ -44,4 +44,6 @@ export interface Data {
   exercises: Exercise[]; templates: Template[]; workouts: Workout[]; weights: WeightEntry[];
   active: Workout | null; recentFoodIds: string[];
   water: Record<string, number>; measurements: Measurement[]; photos: ProgressPhoto[];
+  /** Sync bookkeeping: when each record last changed (ms). */
+  _stamps?: Record<string, number>;
 }

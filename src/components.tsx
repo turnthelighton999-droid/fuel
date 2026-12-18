@@ -90,7 +90,7 @@ export function LineChart({ points, height = 160, color = 'var(--blue)', unit = 
   const d = points.map((p, i) => `${px(i)},${py(p.y)}`).join(' ');
   const last = points[points.length - 1];
   return (
-    <div ref={box}>
+    <div ref={box} style={{ width: '100%', minWidth: 0, overflow: 'hidden' }}>
     <svg role="img" aria-label={ariaLabel} width={W} height={H - 14} viewBox={`0 0 ${W} ${H - 14}`} style={{ display: 'block' }}>
       {[0, .5, 1].map(t => <line key={t} x1="0" x2={W} y1={14 + t * (H - 34)} y2={14 + t * (H - 34)} stroke="var(--line2)" strokeDasharray={t === 1 ? undefined : '3 4'} />)}
       <polyline fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" points={d} />
@@ -190,7 +190,7 @@ export function MultiChart({ labels, series, height = 180, ariaLabel, fmt = (v: 
   const px = (i: number) => n <= 1 ? W / 2 : padX + (i / (n - 1)) * (W - padX * 2);
   const py = (v: number) => top + (1 - (v - lo) / (hi - lo)) * (H - top - bot);
   return (
-    <div ref={box}>
+    <div ref={box} style={{ width: '100%', minWidth: 0, overflow: 'hidden' }}>
       <svg role="img" aria-label={ariaLabel} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
         {[0, .5, 1].map(t => <line key={t} x1="0" x2={W} y1={top + t * (H - top - bot)} y2={top + t * (H - top - bot)} stroke="var(--line2)" strokeDasharray={t === 1 ? undefined : '3 4'} />)}
         {[hi - span * .12, lo + span * .12].map((v, i) => <text key={i} x={W - 2} y={py(v) - 4} textAnchor="end" fontSize="11" fill="var(--ink3)">{fmt(v)}</text>)}

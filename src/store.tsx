@@ -2,6 +2,9 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import type { Data, Settings, FoodEntry, Workout, Meal } from './types';
 import { DEFAULT_EXERCISES, DEFAULT_TEMPLATES } from './exercises';
 import { todayStr, uid, plausibleKcal, macroKcal } from './utils';
+import { loadData, saveData, saveDataNow } from './platform';
+import { changedKeys } from './syncRecords';
+import { attachSync, noteLocalChanges } from './sync';
 
 declare global {
   interface Window { fuel?: {
@@ -75,11 +78,11 @@ export function normalise(raw: any): Data {
     workouts: arr<Workout>(raw.workouts, []).filter(w => w && w.date), weights: arr(raw.weights, []),
     active: raw.active && typeof raw.active === 'object' ? raw.active : null, recentFoodIds: arr(raw.recentFoodIds, []),
     water: raw.water && typeof raw.water === 'object' && !Array.isArray(raw.water) ? raw.water : {},
-    measurements: arr(raw.measurements, []), photos: arr(raw.photos, [])
+    measurements: arr(raw.measurements, []), photos: arr(raw.photos, []),
+    _stamps: raw._stamps && typeof raw._stamps === 'object' ? raw._stamps : {}
   };
 }
 
-const LS_KEY = 'fuel-data-browser';
 interface Ctx {
   data: Data; update: (fn: (d: Data) => void) => void; replaceAll: (d: Data) => void;
   date: string; setDate: (d: string) => void; toast: (msg: string, undo?: () => void) => void;
@@ -97,33 +100,43 @@ export function StoreProvider({ children, onToast }: { children: React.ReactNode
   useEffect(() => {
     (async () => {
       try {
-        if (window.fuel) {
-          const res = await window.fuel.load();
-          const fixed = normalise(res.data);
-          setData(fixed);
-          // Save straight away if loading repaired anything (e.g. impossible calorie values).
-          if (res.data && JSON.stringify(fixed.entries) !== JSON.stringify((res.data as any).entries)) window.fuel.save(JSON.stringify(fixed)).catch(() => {});
-          if (res.recovered) onToast('Your data file could not be read, so Fuel restored the newest backup.');
-        } else {
-          setData(normalise(JSON.parse(localStorage.getItem(LS_KEY) || 'null')));
-        }
+        const res = await loadData();
+        const fixed = normalise(res.data);
+        setData(fixed); latest.current = fixed;
+        attachSync({
+          get: () => latest.current,
+          apply: fn => {
+            const cur = latest.current; if (!cur) return;
+            const next = structuredClone(cur); fn(next);
+            latest.current = next; setData(next);
+            clearTimeout(timer.current);
+            timer.current = window.setTimeout(() => { timer.current = undefined; saveData(next).catch(() => {}); }, 250);
+          }
+        });
+        if (res.recovered) onToast('Your data file could not be read, so Fuel restored the newest backup.');
+        // Save straight away if loading repaired anything (e.g. impossible calorie values).
+        if (res.data && JSON.stringify(fixed.entries) !== JSON.stringify((res.data as any).entries)) saveData(fixed).catch(() => {});
       } catch { setData(emptyData()); }
     })();
   }, []);
 
-  const persist = useCallback((d: Data, sync = false) => {
-    const text = JSON.stringify(d);
-    if (window.fuel) { if (sync) window.fuel.saveSync(text); else window.fuel.save(text).catch(() => onToast('Could not save your changes. Check disk space.')); }
-    else { try { localStorage.setItem(LS_KEY, text); } catch {} }
+  const persist = useCallback((d: Data, now = false) => {
+    if (now) { saveDataNow(d); return; }
+    saveData(d).catch(() => onToast('Could not save your changes. Check your storage space.'));
   }, [onToast]);
 
   useEffect(() => {
+    // Phones rarely fire beforeunload, so also flush when the app is hidden.
     const flush = () => { if (timer.current && latest.current) { clearTimeout(timer.current); timer.current = undefined; persist(latest.current, true); } };
-    window.addEventListener('beforeunload', flush);
-    return () => window.removeEventListener('beforeunload', flush);
+    const onVis = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('beforeunload', flush); window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', onVis);
+    return () => { window.removeEventListener('beforeunload', flush); window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', onVis); };
   }, [persist]);
 
-  const commit = useCallback((next: Data) => {
+  const commit = useCallback((incoming: Data) => {
+    const prev = latest.current;
+    const next = structuredClone(incoming);
+    if (prev) { const keys = changedKeys(prev, next); const now = Date.now(); next._stamps = { ...(next._stamps ?? {}) }; for (const k of keys) next._stamps[k] = now; queueMicrotask(() => noteLocalChanges(keys)); }
     latest.current = next; setData(next);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => { timer.current = undefined; persist(next); }, 250);
@@ -133,6 +146,9 @@ export function StoreProvider({ children, onToast }: { children: React.ReactNode
     setData(prev => {
       if (!prev) return prev;
       const next = structuredClone(prev); fn(next);
+      // Stamp what changed so sync can merge phone and PC edits record by record.
+      const keys = changedKeys(prev, next);
+      if (keys.length) { const now = Date.now(); next._stamps = { ...(next._stamps ?? {}) }; for (const k of keys) next._stamps[k] = now; queueMicrotask(() => noteLocalChanges(keys)); }
       latest.current = next;
       clearTimeout(timer.current);
       timer.current = window.setTimeout(() => { timer.current = undefined; persist(next); }, 250);

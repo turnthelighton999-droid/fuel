@@ -49,7 +49,7 @@ export default function Today({ go }: { go: (s: Screen, opts?: { meal?: string }
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <DateNav date={date} setDate={setDate} today={today} />
           <button className="btn" onClick={() => go('workouts')}>Log workout</button>
-          <button className="btn primary" onClick={() => go('food')}><Icon name="plus" size={16} sw={2.4} />Log food <span style={{ fontWeight: 500, opacity: .6, fontSize: 12 }}>Ctrl K</span></button>
+          <button className="btn primary" onClick={() => go('food')}><Icon name="plus" size={16} sw={2.4} />Log food <span className="hide-sm" style={{ fontWeight: 500, opacity: .6, fontSize: 12 }}>Ctrl K</span></button>
         </div>
       </header>
 
