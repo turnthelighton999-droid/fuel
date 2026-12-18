@@ -1,0 +1,39 @@
+# Push a tag like v1.2.0 (matching package.json's version) and this builds the
+# Windows installer and publishes it as a GitHub release. Installed copies of
+# Fuel see it on their next start-up, or via Settings > Check for updates.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install NSIS if missing
+        shell: pwsh
+        run: if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - run: npm ci
+      - name: Check version matches tag
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - name: Release notes
+        shell: bash
+        run: |
+          NOTES_FILE="release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTES_FILE" ]; then { echo 'RELEASE_NOTES<<EOF'; cat "$NOTES_FILE"; echo; echo 'EOF'; } >> "$GITHUB_ENV"; fi
+      - name: Build installer
+        run: node scripts/build-installer.mjs
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${GITHUB_REF_NAME}"
+          gh release create "$VER" "release/Fuel-Setup-${VER#v}.exe" release/latest.json --title "Fuel ${VER#v}" --notes "${RELEASE_NOTES:-Fuel ${VER#v}}"
